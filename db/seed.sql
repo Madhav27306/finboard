@@ -78,7 +78,8 @@ INSERT INTO wire_requests (
   status,
   requested_by,
   requested_at,
-  decided_at
+  decided_at,
+  provider_reference
 ) VALUES
   (
     1,
@@ -92,7 +93,8 @@ INSERT INTO wire_requests (
     'sent',
     'Priya Shah',
     '2026-11-04T15:10:00Z',
-    '2026-11-05T18:02:00Z'
+    '2026-11-05T18:02:00Z',
+    'HLP-W-1'
   ),
   (
     1,
@@ -106,7 +108,8 @@ INSERT INTO wire_requests (
     'rejected',
     'Jonah Hale',
     '2026-10-21T11:22:00Z',
-    '2026-10-22T09:15:00Z'
+    '2026-10-22T09:15:00Z',
+    NULL
   ),
   (
     1,
@@ -120,7 +123,8 @@ INSERT INTO wire_requests (
     'approved',
     'Priya Shah',
     '2026-12-06T19:12:00Z',
-    '2026-12-07T16:48:00Z'
+    '2026-12-07T16:48:00Z',
+    NULL
   ),
   (
     1,
@@ -134,6 +138,7 @@ INSERT INTO wire_requests (
     'pending_approval',
     'Jonah Hale',
     '2026-12-08T17:40:00Z',
+    NULL,
     NULL
   ),
   (
@@ -148,6 +153,7 @@ INSERT INTO wire_requests (
     'draft',
     'Jonah Hale',
     '2026-12-09T14:05:00Z',
+    NULL,
     NULL
   );
 

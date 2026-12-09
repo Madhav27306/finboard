@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs'
 import { DatabaseSync, type SQLOutputValue } from 'node:sqlite'
 import { join } from 'node:path'
+import { submitPayment } from './provider.ts'
 
 export class LedgerMissingError extends Error {
   constructor(message: string) {
@@ -278,12 +279,19 @@ function actOnPayment(kind: PaymentKind, id: number, body: unknown): ApiResult<u
           `${current.fromAccountName} is ${current.fromAccountState}. Change it in Admin before moving money.`,
         )
       }
-      db.prepare(`UPDATE ${table} SET status = ?, decided_at = ? WHERE id = ?`).run(
+      let providerReference: string | null = null
+      if (next === 'sent') {
+        const submitted = submitPayment(paymentInstruction(current, originLast4(db, current.fromAccountId)))
+        if (!submitted.ok) return fail(400, submitted.errors.map((error) => error.message).join(' '))
+        providerReference = submitted.acceptance.reference
+      }
+      db.prepare(`UPDATE ${table} SET status = ?, decided_at = ?, provider_reference = ? WHERE id = ?`).run(
         next,
         decidedAtFor(current.decidedAt, next),
+        providerReference,
         id,
       )
-      if (next === 'sent') postToLedger(db, kind, current)
+      if (next === 'sent' && providerReference) postToLedger(db, kind, current, providerReference)
       if (kind === 'wire') {
         const updated = loadWire(db, id)
         if (!updated) return fail(404, 'Wire request not found.')
@@ -300,9 +308,10 @@ function postToLedger(
   db: DatabaseSync,
   kind: PaymentKind,
   payment: { id: number; fromAccountId: number; amountCents: number; counterparty: string },
+  providerReference: string,
 ): void {
   const reference = `${kind === 'wire' ? 'WIRE' : 'CHK'}-${payment.id}`
-  const description = `${kind === 'wire' ? 'WIRE' : 'CHECK'} ${payment.counterparty}`
+  const description = `${kind === 'wire' ? 'WIRE' : 'CHECK'} ${payment.counterparty} · ${providerReference}`
   db.prepare(
     `INSERT INTO transactions (
        account_id, posted_on, description, payee, category, amount_cents, status, reference
@@ -316,6 +325,40 @@ function postToLedger(
     -payment.amountCents,
     reference,
   )
+}
+
+function originLast4(db: DatabaseSync, accountId: number): string {
+  const row = db.prepare(`SELECT last4 FROM accounts WHERE id = ?`).get(accountId)
+  return row && typeof row.last4 === 'string' ? row.last4 : ''
+}
+
+function paymentInstruction(
+  payment: ReturnType<typeof mapWire> | ReturnType<typeof mapCheck>,
+  origin: string,
+) {
+  const shared = {
+    localId: payment.id,
+    amountCents: payment.amountCents,
+    currency: 'USD' as const,
+    originLast4: origin,
+    memo: payment.memo,
+  }
+  if (payment.kind === 'wire') {
+    return {
+      ...shared,
+      kind: 'wire' as const,
+      beneficiaryName: payment.beneficiaryName,
+      beneficiaryBank: payment.beneficiaryBank,
+      beneficiaryAccountLast4: payment.beneficiaryAccountLast4,
+      beneficiaryRoutingLast4: payment.beneficiaryRoutingLast4,
+    }
+  }
+  return {
+    ...shared,
+    kind: 'check' as const,
+    payeeName: payment.payeeName,
+    payeeAddress: payment.payeeAddress,
+  }
 }
 
 function nextStatus(current: PaymentStatus, action: PaymentAction): PaymentStatus | null {
@@ -375,6 +418,7 @@ function loadWires(db: DatabaseSync): ReturnType<typeof mapWire>[] {
               w.beneficiary_account_last4 AS beneficiaryAccountLast4,
               w.beneficiary_routing_last4 AS beneficiaryRoutingLast4,
               w.amount_cents AS amountCents, w.memo AS memo, w.status AS status,
+              w.provider_reference AS providerReference,
               w.requested_by AS requestedBy, w.requested_at AS requestedAt, w.decided_at AS decidedAt
        FROM wire_requests AS w
        JOIN accounts AS a ON a.id = w.from_account_id
@@ -393,6 +437,7 @@ function loadWire(db: DatabaseSync, id: number): ReturnType<typeof mapWire> | nu
               w.beneficiary_account_last4 AS beneficiaryAccountLast4,
               w.beneficiary_routing_last4 AS beneficiaryRoutingLast4,
               w.amount_cents AS amountCents, w.memo AS memo, w.status AS status,
+              w.provider_reference AS providerReference,
               w.requested_by AS requestedBy, w.requested_at AS requestedAt, w.decided_at AS decidedAt
        FROM wire_requests AS w
        JOIN accounts AS a ON a.id = w.from_account_id
@@ -409,6 +454,7 @@ function loadChecks(db: DatabaseSync): ReturnType<typeof mapCheck>[] {
               a.state AS fromAccountState, a.flagged AS fromAccountFlagged,
               c.payee_name AS payeeName, c.payee_address AS payeeAddress,
               c.amount_cents AS amountCents, c.memo AS memo, c.status AS status,
+              c.provider_reference AS providerReference,
               c.requested_by AS requestedBy, c.requested_at AS requestedAt, c.decided_at AS decidedAt
        FROM check_requests AS c
        JOIN accounts AS a ON a.id = c.from_account_id
@@ -425,6 +471,7 @@ function loadCheck(db: DatabaseSync, id: number): ReturnType<typeof mapCheck> | 
               a.state AS fromAccountState, a.flagged AS fromAccountFlagged,
               c.payee_name AS payeeName, c.payee_address AS payeeAddress,
               c.amount_cents AS amountCents, c.memo AS memo, c.status AS status,
+              c.provider_reference AS providerReference,
               c.requested_by AS requestedBy, c.requested_at AS requestedAt, c.decided_at AS decidedAt
        FROM check_requests AS c
        JOIN accounts AS a ON a.id = c.from_account_id
@@ -491,6 +538,7 @@ function mapPaymentBase(row: Row) {
     amountCents: integer(row, 'amountCents'),
     memo: nullableText(row, 'memo'),
     status: paymentStatus(row, 'status'),
+    providerReference: nullableText(row, 'providerReference'),
     requestedBy: text(row, 'requestedBy'),
     requestedAt: text(row, 'requestedAt'),
     decidedAt: nullableText(row, 'decidedAt'),

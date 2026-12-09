@@ -323,6 +323,9 @@ function RequestCard({
         {request.requestedBy}
       </p>
       {request.memo ? <p className="request-memo">{request.memo}</p> : null}
+      {request.providerReference ? (
+        <p className="request-memo">Harborlight Payments · {request.providerReference}</p>
+      ) : null}
       <div className="request-actions">
         {actionsFor(request.status).map((action) => {
           const blocked = moneyBlocked && (action === 'submit' || action === 'approve' || action === 'send')

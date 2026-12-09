@@ -14,6 +14,7 @@ type PaymentBase = {
   amount: Cents
   memo: string | null
   status: PaymentStatus
+  providerReference: string | null
   requestedBy: string
   requestedAt: string
   decidedAt: string | null
@@ -178,6 +179,7 @@ function parseBase(value: unknown): PaymentBase | null {
   const requestedAt = text(value.requestedAt)
   const memo = value.memo === null ? null : text(value.memo)
   const decidedAt = value.decidedAt === null ? null : text(value.decidedAt)
+  const providerReference = value.providerReference === null ? null : text(value.providerReference)
   if (
     id === null ||
     fromAccountId === null ||
@@ -190,6 +192,7 @@ function parseBase(value: unknown): PaymentBase | null {
     !requestedAt ||
     memo === undefined ||
     decidedAt === undefined ||
+    providerReference === undefined ||
     typeof value.fromAccountFlagged !== 'boolean'
   ) {
     return null
@@ -203,6 +206,7 @@ function parseBase(value: unknown): PaymentBase | null {
     amount,
     memo,
     status,
+    providerReference,
     requestedBy,
     requestedAt,
     decidedAt,

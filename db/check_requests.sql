@@ -20,11 +20,16 @@ CREATE TABLE check_requests (
   requested_by TEXT NOT NULL,
   requested_at TEXT NOT NULL,
   decided_at TEXT,
+  provider_reference TEXT,
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
   CHECK (
     (status IN ('draft', 'pending_approval') AND decided_at IS NULL)
     OR (status IN ('approved', 'sent', 'rejected') AND decided_at IS NOT NULL)
     OR status = 'cancelled'
+  ),
+  CHECK (
+    (status = 'sent' AND provider_reference IS NOT NULL AND length(trim(provider_reference)) > 0)
+    OR (status <> 'sent' AND provider_reference IS NULL)
   )
 );
 
