@@ -1,0 +1,254 @@
+:root {
+  --ink: #1c1915;
+  --muted: #6f655a;
+  --paper: #f4efe6;
+  --card: #fffdf8;
+  --line: #e3d5c2;
+  --pine: #1c2b24;
+  --pine-raised: #274036;
+  --cream: #f3eadb;
+  --copper: #c4622d;
+  --sidebar: 252px;
+  color: var(--ink);
+  background: var(--paper);
+  font-family: Outfit, "Avenir Next", "Segoe UI", sans-serif;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background:
+    radial-gradient(900px 420px at 0% -10%, rgba(196, 98, 45, 0.09), transparent 55%),
+    var(--paper);
+}
+
+a {
+  color: inherit;
+}
+
+code {
+  font-family: ui-monospace, "SFMono-Regular", Consolas, monospace;
+  font-size: 0.92em;
+}
+
+.shell {
+  display: grid;
+  grid-template-columns: var(--sidebar) minmax(0, 1fr);
+  min-height: 100vh;
+}
+
+.sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  padding: 28px 18px;
+  background: var(--pine);
+  color: var(--cream);
+}
+
+.brand {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 0 8px;
+  text-decoration: none;
+}
+
+.mark {
+  display: grid;
+  width: 38px;
+  height: 38px;
+  place-items: center;
+  border: 1px solid rgba(243, 234, 219, 0.35);
+  font-family: Fraunces, Georgia, serif;
+  font-size: 1.25rem;
+  font-weight: 560;
+}
+
+.brand strong {
+  display: block;
+  font-family: Fraunces, Georgia, serif;
+  font-size: 1.35rem;
+  font-weight: 560;
+  letter-spacing: -0.03em;
+  line-height: 1;
+}
+
+.brand-sub {
+  display: block;
+  margin-top: 4px;
+  color: rgba(243, 234, 219, 0.62);
+  font-size: 0.82rem;
+}
+
+.nav {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.nav a {
+  padding: 10px 12px;
+  border-radius: 8px;
+  color: rgba(243, 234, 219, 0.78);
+  text-decoration: none;
+}
+
+.nav a:hover {
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--cream);
+}
+
+.nav a.active {
+  background: var(--pine-raised);
+  box-shadow: inset 3px 0 0 var(--copper);
+  color: #fffdf8;
+}
+
+.nav a:focus-visible,
+.brand:focus-visible {
+  outline: 2px solid #e7a06a;
+  outline-offset: 2px;
+}
+
+.aside-foot {
+  margin: auto 0 0;
+  padding: 0 8px;
+  color: rgba(243, 234, 219, 0.52);
+  font-size: 0.8rem;
+  line-height: 1.45;
+}
+
+.main {
+  padding: 40px 48px 72px;
+  max-width: 880px;
+}
+
+.page-header {
+  margin-bottom: 18px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.eyebrow,
+.kicker {
+  margin: 0 0 8px;
+  color: var(--copper);
+  font-size: 0.74rem;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+h1,
+h2 {
+  margin: 0;
+  font-family: Fraunces, Georgia, serif;
+  font-weight: 560;
+  letter-spacing: -0.03em;
+}
+
+h1 {
+  font-size: 2.75rem;
+  line-height: 1.05;
+}
+
+.lede {
+  max-width: 40rem;
+  margin: 18px 0 0;
+  color: var(--muted);
+  font-size: 1.05rem;
+  line-height: 1.55;
+}
+
+.placeholder {
+  margin-top: 28px;
+  padding: 28px;
+  border: 1px dashed var(--line);
+  border-radius: 18px;
+  background: var(--card);
+}
+
+.placeholder h2 {
+  font-size: 1.7rem;
+}
+
+.placeholder-copy {
+  max-width: 38rem;
+  color: var(--muted);
+  line-height: 1.55;
+}
+
+.placeholder-copy p {
+  margin: 12px 0 0;
+}
+
+.soon {
+  display: grid;
+  gap: 8px;
+  margin: 20px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.soon li {
+  padding-left: 14px;
+  border-left: 2px solid var(--line);
+  color: var(--ink);
+  font-size: 0.95rem;
+}
+
+.ledger-rules {
+  display: grid;
+  gap: 14px;
+  margin-top: 26px;
+}
+
+.ledger-rules span {
+  height: 10px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #efe6d8 0 46%, transparent 46% 50%, #efe6d8 50% 78%, transparent 78%);
+}
+
+@media (max-width: 760px) {
+  .shell {
+    grid-template-columns: 1fr;
+  }
+
+  .sidebar {
+    gap: 16px;
+    padding: 16px;
+  }
+
+  .nav {
+    flex-direction: row;
+    gap: 6px;
+  }
+
+  .nav a {
+    padding: 8px 12px;
+  }
+
+  .nav a.active {
+    box-shadow: inset 0 -2px 0 var(--copper);
+  }
+
+  .aside-foot {
+    display: none;
+  }
+
+  .main {
+    padding: 24px 16px 48px;
+  }
+
+  h1 {
+    font-size: 2.15rem;
+  }
+}
