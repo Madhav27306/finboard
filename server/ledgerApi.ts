@@ -1,61 +1,20 @@
-import { existsSync } from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import { DatabaseSync } from 'node:sqlite'
-import { join } from 'node:path'
 import type { Connect, Plugin } from 'vite'
-
-type Direction = 'inflow' | 'outflow'
-type Status = 'pending' | 'posted'
-
-type TransactionQuery = {
-  text: string
-  accountId: number | null
-  status: Status | null
-  category: string | null
-  from: string | null
-  to: string | null
-  direction: Direction | null
-}
-
-type QueryResult = { ok: true; query: TransactionQuery } | { ok: false; message: string }
-
-const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})$/
-
-const SEARCH_SQL = `
-  SELECT
-    t.id AS id,
-    t.account_id AS accountId,
-    a.name AS accountName,
-    a.account_type AS accountType,
-    a.last4 AS last4,
-    t.posted_on AS postedOn,
-    t.description AS description,
-    t.payee AS payee,
-    t.category AS category,
-    t.amount_cents AS amountCents,
-    t.status AS status,
-    t.reference AS reference
-  FROM transactions AS t
-  JOIN accounts AS a ON a.id = t.account_id
-  WHERE (
-      ? = ''
-      OR t.payee LIKE ? ESCAPE '\\'
-      OR t.description LIKE ? ESCAPE '\\'
-      OR IFNULL(t.reference, '') LIKE ? ESCAPE '\\'
-      OR t.category LIKE ? ESCAPE '\\'
-    )
-    AND (? IS NULL OR t.account_id = ?)
-    AND (? IS NULL OR t.status = ?)
-    AND (? IS NULL OR t.category = ?)
-    AND (? IS NULL OR t.posted_on >= ?)
-    AND (? IS NULL OR t.posted_on <= ?)
-    AND (
-      ? IS NULL
-      OR (? = 'inflow' AND t.amount_cents > 0)
-      OR (? = 'outflow' AND t.amount_cents < 0)
-    )
-  ORDER BY t.posted_on DESC, t.id DESC
-`
+import {
+  LedgerMissingError,
+  actOnCheck,
+  actOnWire,
+  createCheck,
+  createWire,
+  listAdminAccounts,
+  listChecks,
+  listFilters,
+  listWires,
+  searchTransactions,
+  setAccountFlag,
+  setAccountState,
+  type ApiResult,
+} from './api.ts'
 
 export function ledgerApiPlugin(): Plugin {
   return {
@@ -69,172 +28,81 @@ export function ledgerApiPlugin(): Plugin {
   }
 }
 
-function handleLedgerRequest(
-  req: IncomingMessage,
-  res: ServerResponse,
-  next: Connect.NextFunction,
-): void {
+function handleLedgerRequest(req: IncomingMessage, res: ServerResponse, next: Connect.NextFunction): void {
   const url = new URL(req.url ?? '/', 'http://localhost')
   if (!url.pathname.startsWith('/api/')) {
     next()
     return
   }
-  if (req.method !== 'GET') {
-    send(res, 405, { error: 'Use GET for ledger queries.' })
-    return
-  }
-
-  try {
-    if (url.pathname === '/api/filters') {
-      send(res, 200, readFilters())
-      return
-    }
-    if (url.pathname === '/api/transactions') {
-      const parsed = parseQuery(url.searchParams)
-      if (!parsed.ok) {
-        send(res, 400, { error: parsed.message })
+  void route(req, url)
+    .then((result) => send(res, result.status, result.ok ? result.body : { error: result.error }))
+    .catch((error: unknown) => {
+      if (res.headersSent) return
+      if (error instanceof LedgerMissingError) {
+        send(res, 503, { error: error.message })
         return
       }
-      send(res, 200, readTransactions(parsed.query))
-      return
-    }
-    send(res, 404, { error: 'Unknown ledger endpoint.' })
-  } catch (error) {
-    const missing = error instanceof LedgerMissingError
-    send(res, missing ? 503 : 500, {
-      error: missing ? error.message : 'The local ledger could not be read.',
+      if (error instanceof SyntaxError) {
+        send(res, 400, { error: 'Request body must be JSON.' })
+        return
+      }
+      send(res, 500, { error: 'The local ledger could not be used.' })
     })
-  }
 }
 
-function readFilters(): { accounts: unknown[]; categories: string[] } {
-  return withDatabase((db) => {
-    const accounts = db
-      .prepare(
-        `SELECT id, name, account_type AS accountType, last4
-         FROM accounts
-         ORDER BY id`,
-      )
-      .all()
-    const categories = db
-      .prepare(`SELECT DISTINCT category FROM transactions ORDER BY category`)
-      .all()
-      .map((row) => String(row.category))
-    return { accounts, categories }
+async function route(req: IncomingMessage, url: URL): Promise<ApiResult<unknown>> {
+  const method = req.method ?? 'GET'
+  const wireAction = /^\/api\/wires\/(\d+)\/actions$/.exec(url.pathname)
+  const checkAction = /^\/api\/checks\/(\d+)\/actions$/.exec(url.pathname)
+  const flag = /^\/api\/admin\/accounts\/(\d+)\/flag$/.exec(url.pathname)
+  const state = /^\/api\/admin\/accounts\/(\d+)\/state$/.exec(url.pathname)
+
+  if (method === 'GET' && url.pathname === '/api/transactions') return searchTransactions(url.searchParams)
+  if (method === 'GET' && url.pathname === '/api/filters') return listFilters()
+  if (method === 'GET' && url.pathname === '/api/wires') return listWires()
+  if (method === 'POST' && url.pathname === '/api/wires') return createWire(await readBody(req))
+  if (method === 'POST' && wireAction?.[1]) return actOnWire(Number(wireAction[1]), await readBody(req))
+  if (method === 'GET' && url.pathname === '/api/checks') return listChecks()
+  if (method === 'POST' && url.pathname === '/api/checks') return createCheck(await readBody(req))
+  if (method === 'POST' && checkAction?.[1]) return actOnCheck(Number(checkAction[1]), await readBody(req))
+  if (method === 'GET' && url.pathname === '/api/admin/accounts') return listAdminAccounts()
+  if (method === 'POST' && flag?.[1]) return setAccountFlag(Number(flag[1]), await readBody(req))
+  if (method === 'POST' && state?.[1]) return setAccountState(Number(state[1]), await readBody(req))
+  if (method !== 'GET' && method !== 'POST') return { ok: false, status: 405, error: 'Use GET or POST for ledger routes.' }
+  return { ok: false, status: 404, error: 'Unknown ledger endpoint.' }
+}
+
+function readBody(req: IncomingMessage): Promise<unknown> {
+  return new Promise((resolve, reject) => {
+    const chunks: Buffer[] = []
+    let size = 0
+    req.on('data', (chunk: Buffer) => {
+      size += chunk.length
+      if (size > 1_000_000) {
+        reject(new Error('body too large'))
+        req.destroy()
+        return
+      }
+      chunks.push(chunk)
+    })
+    req.on('end', () => {
+      const raw = Buffer.concat(chunks).toString('utf8').trim()
+      if (raw === '') {
+        resolve({})
+        return
+      }
+      try {
+        resolve(JSON.parse(raw))
+      } catch {
+        reject(new SyntaxError('invalid json'))
+      }
+    })
+    req.on('error', reject)
   })
-}
-
-function readTransactions(query: TransactionQuery): {
-  transactions: unknown[]
-  matched: number
-  total: number
-} {
-  const like = likePattern(query.text)
-  return withDatabase((db) => {
-    const transactions = db.prepare(SEARCH_SQL).all(
-      query.text,
-      like,
-      like,
-      like,
-      like,
-      query.accountId,
-      query.accountId,
-      query.status,
-      query.status,
-      query.category,
-      query.category,
-      query.from,
-      query.from,
-      query.to,
-      query.to,
-      query.direction,
-      query.direction,
-      query.direction,
-    )
-    const totalRow = db.prepare(`SELECT COUNT(*) AS total FROM transactions`).get()
-    const total = Number(totalRow?.total ?? 0)
-    return { transactions, matched: transactions.length, total }
-  })
-}
-
-function withDatabase<T>(read: (db: DatabaseSync) => T): T {
-  const dbPath = join(process.cwd(), 'data', 'finboard.sqlite')
-  if (!existsSync(dbPath)) {
-    throw new LedgerMissingError('Ledger file is missing. Run npm run db:seed.')
-  }
-  const db = new DatabaseSync(dbPath, { readOnly: true })
-  try {
-    return read(db)
-  } finally {
-    db.close()
-  }
-}
-
-function parseQuery(params: URLSearchParams): QueryResult {
-  const text = params.get('q')?.trim() ?? ''
-  const accountId = parseOptionalId(params.get('accountId'))
-  if (accountId === 'invalid') return { ok: false, message: 'accountId must be a positive integer.' }
-  const status = parseOptionalStatus(params.get('status'))
-  if (status === 'invalid') return { ok: false, message: 'status must be posted or pending.' }
-  const direction = parseOptionalDirection(params.get('direction'))
-  if (direction === 'invalid') return { ok: false, message: 'direction must be inflow or outflow.' }
-  const from = parseOptionalDate(params.get('from'))
-  if (from === 'invalid') return { ok: false, message: 'from must be a YYYY-MM-DD date.' }
-  const to = parseOptionalDate(params.get('to'))
-  if (to === 'invalid') return { ok: false, message: 'to must be a YYYY-MM-DD date.' }
-  const category = params.get('category')?.trim() ?? ''
-  return {
-    ok: true,
-    query: {
-      text,
-      accountId,
-      status,
-      category: category === '' ? null : category,
-      from,
-      to,
-      direction,
-    },
-  }
-}
-
-function parseOptionalId(value: string | null): number | null | 'invalid' {
-  if (value === null || value === '') return null
-  if (!/^[1-9]\d*$/.test(value)) return 'invalid'
-  return Number(value)
-}
-
-function parseOptionalStatus(value: string | null): Status | null | 'invalid' {
-  if (value === null || value === '') return null
-  if (value === 'posted' || value === 'pending') return value
-  return 'invalid'
-}
-
-function parseOptionalDirection(value: string | null): Direction | null | 'invalid' {
-  if (value === null || value === '') return null
-  if (value === 'inflow' || value === 'outflow') return value
-  return 'invalid'
-}
-
-function parseOptionalDate(value: string | null): string | null | 'invalid' {
-  if (value === null || value === '') return null
-  if (!ISO_DATE.test(value)) return 'invalid'
-  return value
-}
-
-function likePattern(text: string): string {
-  const escaped = text.replace(/[\\%_]/g, (char) => `\\${char}`)
-  return `%${escaped}%`
 }
 
 function send(res: ServerResponse, status: number, body: unknown): void {
   res.statusCode = status
   res.setHeader('Content-Type', 'application/json; charset=utf-8')
   res.end(JSON.stringify(body))
-}
-
-class LedgerMissingError extends Error {
-  constructor(message: string) {
-    super(message)
-    this.name = 'LedgerMissingError'
-  }
 }

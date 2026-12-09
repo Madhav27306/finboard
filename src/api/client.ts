@@ -21,10 +21,21 @@ export type ClientResult<T> =
   | { status: 'error'; error: ApiError }
   | { status: 'aborted' }
 
-async function request(path: string, signal?: AbortSignal): Promise<ClientResult<unknown>> {
+export async function requestJson(
+  path: string,
+  options?: { method?: string; body?: unknown; signal?: AbortSignal },
+): Promise<ClientResult<unknown>> {
+  const headers: Record<string, string> = { Accept: 'application/json' }
+  if (options?.body !== undefined) headers['Content-Type'] = 'application/json'
   let response: Response
   try {
-    response = await fetch(path, { signal, cache: 'no-store', headers: { Accept: 'application/json' } })
+    response = await fetch(path, {
+      method: options?.method ?? 'GET',
+      signal: options?.signal,
+      cache: 'no-store',
+      headers,
+      body: options?.body === undefined ? undefined : JSON.stringify(options.body),
+    })
   } catch (error) {
     if (isAbort(error)) return { status: 'aborted' }
     return {
@@ -49,7 +60,7 @@ async function request(path: string, signal?: AbortSignal): Promise<ClientResult
 
 export const ledgerClient = {
   loadFilters(signal?: AbortSignal): Promise<ClientResult<FilterOptions>> {
-    return request('/api/filters', signal).then((result) => mapSuccess(result, parseFilterOptions))
+    return requestJson('/api/filters', { signal }).then((result) => withParser(result, parseFilterOptions))
   },
 
   searchTransactions(
@@ -58,11 +69,11 @@ export const ledgerClient = {
   ): Promise<ClientResult<TransactionSearchResult>> {
     const params = queryToSearchParams(query)
     const path = params.toString() === '' ? '/api/transactions' : `/api/transactions?${params.toString()}`
-    return request(path, signal).then((result) => mapSuccess(result, parseSearchResult))
+    return requestJson(path, { signal }).then((result) => withParser(result, parseSearchResult))
   },
 }
 
-function mapSuccess<T>(
+export function withParser<T>(
   result: ClientResult<unknown>,
   parse: (value: unknown) => T | null,
 ): ClientResult<T> {

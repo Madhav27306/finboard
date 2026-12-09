@@ -8,6 +8,8 @@ type RouteHandle = {
 
 const links = [
   { to: '/transactions', label: 'Transactions' },
+  { to: '/payments', label: 'Payments' },
+  { to: '/admin', label: 'Admin' },
   { to: '/accounts', label: 'Accounts' },
 ]
 

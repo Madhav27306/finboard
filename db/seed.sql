@@ -151,4 +151,78 @@ INSERT INTO wire_requests (
     NULL
   );
 
+UPDATE accounts
+SET
+  state = 'frozen',
+  flagged = 1,
+  flag_reason = 'Payroll file from Gusto did not match the November headcount.'
+WHERE id = 2;
+
+UPDATE accounts
+SET
+  flagged = 1,
+  flag_reason = 'December card charges include a large equipment purchase pending a receipt.'
+WHERE id = 4;
+
+INSERT INTO check_requests (
+  from_account_id,
+  payee_name,
+  payee_address,
+  amount_cents,
+  currency,
+  memo,
+  status,
+  requested_by,
+  requested_at,
+  decided_at
+) VALUES
+  (
+    1,
+    'Ballard Print Co.',
+    '5410 20th Ave NW, Seattle, WA 98107',
+    42000,
+    'USD',
+    'Lookbook print run, invoice 8841',
+    'approved',
+    'Priya Shah',
+    '2026-12-04T16:20:00Z',
+    '2026-12-05T11:05:00Z'
+  ),
+  (
+    1,
+    'Northwind Paper Co.',
+    '88 S Industrial Way, Tukwila, WA 98188',
+    86000,
+    'USD',
+    'Spring text paper, PO-90',
+    'pending_approval',
+    'Jonah Hale',
+    '2026-12-07T18:12:00Z',
+    NULL
+  ),
+  (
+    1,
+    'Fieldnote Holiday Cards',
+    '1201 E Pike St, Seattle, WA 98122',
+    24000,
+    'USD',
+    'Staff holiday cards',
+    'draft',
+    'Jonah Hale',
+    '2026-12-09T15:40:00Z',
+    NULL
+  ),
+  (
+    1,
+    'Brightline Exhibits',
+    '400 Pine St, Seattle, WA 98101',
+    150000,
+    'USD',
+    'Booth deposit. Rejected: duplicate of the wire request.',
+    'rejected',
+    'Jonah Hale',
+    '2026-10-21T12:00:00Z',
+    '2026-10-22T09:20:00Z'
+  );
+
 COMMIT;

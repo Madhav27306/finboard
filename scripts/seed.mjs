@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const dbPath = join(root, 'data', 'finboard.sqlite')
-const files = ['accounts.sql', 'transactions.sql', 'wire_requests.sql', 'seed.sql']
+const files = ['accounts.sql', 'transactions.sql', 'wire_requests.sql', 'check_requests.sql', 'seed.sql']
 
 mkdirSync(dirname(dbPath), { recursive: true })
 rmSync(dbPath, { force: true })
@@ -22,7 +22,8 @@ try {
     SELECT
       (SELECT COUNT(*) FROM accounts) AS accounts,
       (SELECT COUNT(*) FROM transactions) AS transactions,
-      (SELECT COUNT(*) FROM wire_requests) AS wire_requests
+      (SELECT COUNT(*) FROM wire_requests) AS wire_requests,
+      (SELECT COUNT(*) FROM check_requests) AS check_requests
   `).get()
 
   const balances = db.prepare(`
@@ -35,7 +36,7 @@ try {
 
   console.log(`Seeded ${dbPath}`)
   console.log(
-    `${counts.accounts} accounts, ${counts.transactions} transactions, ${counts.wire_requests} wire requests`,
+    `${counts.accounts} accounts, ${counts.transactions} transactions, ${counts.wire_requests} wire requests, ${counts.check_requests} check requests`,
   )
   for (const row of balances) {
     const sign = row.balance_cents < 0 ? '-' : ''
