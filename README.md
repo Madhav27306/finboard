@@ -1,6 +1,6 @@
 # FinBoard
 
-Small-business finance dashboard for Fieldnote Studio’s sample books. Phase 1 is the app shell and a local SQLite ledger. Transactions and Accounts are placeholders.
+Small-business finance dashboard for Fieldnote Studio’s sample books. The Transactions page searches the local SQLite ledger. Accounts is still a placeholder.
 
 ## Run
 
@@ -10,7 +10,7 @@ npm run db:seed
 npm run dev
 ```
 
-Vite prints a local URL. The seed script rebuilds `data/finboard.sqlite` from the SQL files. That database file stays on this machine and is not committed.
+Vite prints a local URL. The dev server reads `data/finboard.sqlite` at `/api/transactions` and `/api/filters`. The seed script rebuilds that file from the SQL files. The database stays on this machine and is not committed.
 
 Requires Node.js 22.13 or newer, which includes `node:sqlite`. No database server is required.
 

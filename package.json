@@ -7,10 +7,10 @@
     "node": ">=22.13.0"
   },
   "scripts": {
-    "dev": "vite",
+    "dev": "node --experimental-sqlite --disable-warning=ExperimentalWarning ./node_modules/vite/bin/vite.js",
     "build": "tsc -b && vite build",
     "lint": "oxlint",
-    "preview": "vite preview",
+    "preview": "node --experimental-sqlite --disable-warning=ExperimentalWarning ./node_modules/vite/bin/vite.js preview",
     "db:seed": "node --experimental-sqlite --disable-warning=ExperimentalWarning scripts/seed.mjs"
   },
   "dependencies": {
